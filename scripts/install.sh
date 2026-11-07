@@ -3,6 +3,9 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$PROJECT_DIR/.build.noindex/MonitorLight.app"
 DESTINATION="$HOME/Applications/MonitorLight.app"
+if [ -d /Applications/MonitorLight.app ] && [ ! -d "$DESTINATION" ]; then
+  DESTINATION=/Applications/MonitorLight.app
+fi
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 if [ ! -d "$APP" ]; then bash "$PROJECT_DIR/scripts/build.sh"; fi
 if [ -d "$DESTINATION" ]; then

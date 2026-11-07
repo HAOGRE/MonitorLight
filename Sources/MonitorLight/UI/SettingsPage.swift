@@ -42,7 +42,7 @@ struct SettingsPage: View {
                     ShortcutRow(title: L("静音 / 恢复"), keys: ["⌃", "⌥", "M"])
                     ShortcutRow(title: L("打开 / 收起面板"), keys: ["⌃", "⌥", "B"])
                 }
-                Text(L("F10 静音或恢复，F11/F12 调节音量，按住 ⇧ 可微调。在面板中可用方向键、1–3 和 M；滚动菜单栏图标可调亮度。"))
+                Text(L("F10 静音，F11/F12 调音量，跟随当前声音输出。显示器音量按住 ⇧ 微调；面板方向键、1–3 和 M 控制显示器。"))
                     .font(.system(size: 10)).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
             }
 

@@ -168,7 +168,7 @@ struct MainPage: View {
         let available = state.value != nil && !model.isLoading
         let muted = state.value != nil && state.percent == 0
         return Module {
-            ModuleHeader(title: L("音量")) {
+            ModuleHeader(title: L("显示器音量")) {
                 PercentText(value: state.value == nil ? nil : state.percent)
             }
             HStack(spacing: 8) {

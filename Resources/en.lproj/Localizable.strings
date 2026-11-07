@@ -94,7 +94,7 @@
 "音量 ±5%" = "Volume ±5%";
 "静音 / 恢复" = "Mute / Unmute";
 "打开 / 收起面板" = "Show / Hide Panel";
-"F10 静音或恢复，F11/F12 调节音量，按住 ⇧ 可微调。在面板中可用方向键、1–3 和 M；滚动菜单栏图标可调亮度。" = "F10 mutes or unmutes; F11/F12 adjust volume. Hold ⇧ for fine steps. In the panel, use arrow keys, 1–3 and M. Scroll the menu bar icon to adjust brightness.";
+"F10 静音，F11/F12 调音量，跟随当前声音输出。显示器音量按住 ⇧ 微调；面板方向键、1–3 和 M 控制显示器。" = "F10 mutes; F11/F12 adjust the current audio output. Hold ⇧ for fine display volume steps. Panel arrow keys, 1–3 and M control the display.";
 "复制诊断" = "Copy Diagnostics";
 "已复制" = "Copied";
 "退出" = "Quit";
@@ -119,7 +119,7 @@
 "无法连接显示器，请重新检测。" = "Can’t connect to the display. Try detecting it again.";
 
 /* Keyboard */
-"键盘亮度键和音量键已启用。F10 静音，F11 减小音量，F12 增加音量。" = "Brightness and volume keys are on. F10 mutes, F11 lowers volume, and F12 raises volume.";
+"键盘亮度键和音量键已启用。音量键跟随当前声音输出。" = "Brightness and volume keys are on. Volume keys follow the current audio output.";
 "光控尚未获得辅助功能权限。如果系统设置中已打开，请将其关闭后再打开，然后点按“前往设置”重新连接。" = "MonitorLight doesn’t have Accessibility permission yet. If it’s already on in System Settings, turn it off and on again, then click Open Settings to reconnect.";
 "已获得辅助功能权限，但键盘亮度键和音量键监听未能启动。请重新连接；如仍失败，请退出并重新打开光控。" = "Accessibility permission is on, but brightness and volume keys couldn’t start. Reconnect, or quit and reopen MonitorLight.";
 "已停用键盘亮度键和音量键。⌃⌥ 组合快捷键仍可使用。" = "Brightness and volume keys are off. ⌃⌥ shortcuts still work.";

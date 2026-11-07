@@ -12,6 +12,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 app = Path.home() / "Applications/MonitorLight.app"
+if not app.exists():
+    app = Path("/Applications/MonitorLight.app")
 status_file = Path.home() / "Library/Caches/MonitorLight/status.json"
 report = {"tests": [], "physical_keyboard_test": "not exercised by this script; see VERIFICATION.md for user-confirmed physical key test"}
 baseline_keyboard_count = None

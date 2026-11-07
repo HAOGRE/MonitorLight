@@ -12,6 +12,6 @@ python3 scripts/i18n.py generate "$SHOTS/Resources"
 SOURCES=()
 while IFS= read -r file; do SOURCES+=("$file"); done < <(find Sources/MonitorLight/Core Sources/MonitorLight/UI Sources/MonitorLight/System -name '*.swift' | sort)
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 "${SOURCES[@]}" Tests/Screenshots.swift \
-  -o "$SHOTS/MacOS/MonitorLight" -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement
+  -o "$SHOTS/MacOS/MonitorLight" -framework AppKit -framework SwiftUI -framework Carbon -framework CoreAudio -framework ServiceManagement
 "$SHOTS/MacOS/MonitorLight" -AppleLanguages '(en)'
 "$SHOTS/MacOS/MonitorLight" -AppleLanguages '(zh-Hans)'

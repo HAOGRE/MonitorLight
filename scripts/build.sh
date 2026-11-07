@@ -19,7 +19,7 @@ SWIFT_SOURCES=()
 while IFS= read -r file; do SWIFT_SOURCES+=("$file"); done < <(find Sources/MonitorLight -name '*.swift' | sort)
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 \
   "${SWIFT_SOURCES[@]}" -o "$APP/Contents/MacOS/MonitorLight" \
-  -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement
+  -framework AppKit -framework SwiftUI -framework Carbon -framework CoreAudio -framework ServiceManagement
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Localizations: English table + generated Chinese identity tables; app name per language.
 python3 scripts/i18n.py check

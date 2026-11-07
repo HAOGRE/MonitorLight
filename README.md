@@ -37,14 +37,16 @@ A small macOS menu bar app built for the **BenQ EW3270U** (31.5″ 4K, model ID 
 | --- | --- |
 | ⌃⌥ ↑ / ↓ | Brightness ±5% |
 | ⌃⌥⇧ ↑ / ↓ | Brightness ±1% |
-| ⌃⌥ ← / → | Volume ±5% |
-| ⌃⌥ M | Mute / unmute |
+| ⌃⌥ ← / → | Display volume ±5% |
+| ⌃⌥ M | Mute / unmute the display |
 | ⌃⌥ B | Show / hide the panel |
 | F1 / F2 / brightness keys | Brightness −5% / +5% (requires Accessibility permission) |
-| F10 / mute key | Mute / unmute the selected display |
-| F11 / F12 / volume keys | Display volume −5% / +5% (hold ⇧ for 1%) |
+| F10 / mute key | Mute / unmute the current audio output |
+| F11 / F12 / volume keys | Adjust the current audio output; display volume steps by ±5% (hold ⇧ for 1%) |
 
 Enable **Brightness & Volume Keys** in Settings and grant Accessibility permission to use these keys. F1/F2 and F10–F12 also work in standard function-key mode.
+
+Volume keys follow the macOS default audio output automatically. With one display playing through HDMI/DisplayPort (including USB-C video connections), MonitorLight adjusts its speaker volume. Bluetooth, built-in speakers and other outputs stay with macOS, as do unknown outputs or setups with multiple displays. When macOS handles the keys, native keyboard settings apply: use Fn to send media keys in standard function-key mode. Brightness keys always control the display; panel sliders, ⌃⌥ volume shortcuts and URL commands also keep controlling the display.
 
 If volume is temporarily unavailable after powering the display off and on, MonitorLight retries in the background so volume keys recover without opening the menu-bar panel.
 
@@ -79,7 +81,7 @@ Requires Apple Silicon, macOS 14 or later and the Xcode Command Line Tools.
 
 ```sh
 make test         # localization, protocol, model and interaction tests; renders previews
-make install      # build, sign with a local certificate, install to ~/Applications and launch
+make install      # build, sign locally, update in place and launch; new installs use ~/Applications
 make dmg          # build/MonitorLight-<version>.dmg
 make screenshots  # regenerate docs/images from the real SwiftUI views
 make uninstall    # quit and move the app to the Trash
@@ -94,7 +96,7 @@ Sources/DDCHelper/      DDC/CI protocol and IOAVService transport, in a separate
 Sources/MonitorLight/
   App/                  entry point, status item
   Core/                 state model, display settings, DDC client, localization, URL commands
-  System/               global shortcuts, brightness keys, software dimming
+  System/               global shortcuts, media keys, audio output observer, software dimming
   UI/                   glass panel, pages, HUD, menu bar icon, components
 Tests/                  protocol, model and NSEvent interaction tests; offscreen renders
 docs/                   protocol notes and verification log

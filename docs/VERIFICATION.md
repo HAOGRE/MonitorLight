@@ -1,5 +1,16 @@
 # 验证记录 · MonitorLight 1.2.3
 
+## 2.2.6 音量键跟随当前声音输出（2026-11-07）
+
+- 按单显示器桌面场景修正媒体键路由：Core Audio 默认播放设备为 HDMI／DisplayPort 时，通过 DDC 调节显示器；蓝牙、主机扬声器、USB、虚拟／聚合设备以及未知输出交给 macOS。多显示器无法可靠关联时也放行。亮度键、面板滑条、⌃⌥ 专用显示器快捷键和 URL 命令仍控制显示器。
+- 默认播放设备使用主队列属性监听，按键回调只读缓存；既有 3 秒健康检查补充刷新，查询失败时放行。诊断增加音频设备名称、ID、传输类型、监听状态和音量键目标。按住音量键时切换输出会停止后续显示器写入，并让按下、重复和释放保持同一归属。
+- 面板标题明确为“显示器音量”，中英文设置说明和 README 更新。标准 F 键在显示器输出时仍支持直接控制；交给 macOS 后遵循系统原生键盘设置，标准 F 键模式下需用 Fn 发送媒体事件。
+- `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk make test` 全部通过：本地化、DDC 协议、模型、媒体键、界面交互及 CPU 检查；本次亮度键 CPU 为 18.3 ms／次（阈值 20 ms）。新增用例覆盖 HDMI／DisplayPort、蓝牙／LE、内置／USB／虚拟／聚合／未知输出、控制不可用和长按中切换输出。首轮编译提示 CFString 原始指针警告，随后按 Core Audio 的所有权约定改为 `Unmanaged<CFString>`；最终键盘测试以 `-warnings-as-errors` 编译通过，发布构建无该警告。日志：本机 `build/test-audio-routing.log`、`build/build-audio-routing.log`。
+- 已复查中英文主面板、设置页渲染，标题与说明无截断。2.2.6（build 15）已备份并替换 `/Applications/MonitorLight.app`，应用与 helper 的签名验证通过，应用指定要求与替换前一致，辅助功能权限、事件监听和 8 个全局快捷键均有效；只运行一个安装副本。
+- 实机 Core Audio 输出切换：BenQ EW3270U → `display`，JBL Charge 2+ → `macOS`，Mac Studio Speakers → `macOS`；独立监听实例和安装版诊断均观察到切换。测试已恢复原 Mac Studio Speakers 输出，显示器亮度与音量未因切换而改变。本机记录：`build/runtime-audio-routing.json`。这项验证检查输出识别和路由，未合成或实按媒体键，不代表完成实体键端到端验证。
+- 安装版 `scripts/smoke-test.py` 通过：亮度调节并恢复、真实显示器音量写入并恢复、静音与恢复、全局快捷键注册，最终恢复原亮度 100%、显示器音量 5%。记录：本机 `build/runtime-smoke-test.json`。
+- DMG 通过镜像校验；外置卷上的首次只读挂载被系统拒绝，复制到临时目录并用 `diskutil image attach --readOnly` 挂载成功。包内版本、严格签名验证通过，应用和 helper 可执行文件与安装版逐字节一致。`MonitorLight.dmg` SHA-256：`db9615a99bfc5440c594f086871804c041b3a3c9cbfcf974c92e398dcf16e263`。
+
 ## Magic Keyboard 亮度专用键码诊断（2026-11-04，另一台 Mac）
 
 - 源码从 2.2.4 快进到 main 的 `a362488`（2.2.5），运行副本仅 `/Applications/MonitorLight.app`。旧版备份在本机 `build/backups/`。

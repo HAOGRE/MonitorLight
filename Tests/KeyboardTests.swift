@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import CoreAudio
 
 private func media(_ code: Int, down: Bool = true, repeated: Bool = false,
                    modifiers: NSEvent.ModifierFlags = [], subtype: Int16 = 8) -> NSEvent {
@@ -112,6 +113,106 @@ private func function(_ code: Int, down: Bool = true, repeated: Bool = false,
         assert((keyboard.diagnostics["lastBrightnessEvent"] as? [String: Any])?["result"] as? String == "consumed")
         assert(!keyboard.handleMediaKey(function(kVK_F2, modifiers: .command)))
         assert((keyboard.diagnostics["lastBrightnessEvent"] as? [String: Any])?["result"] as? String == "unrecognized-or-modified")
-        print("Keyboard tests passed: media keys, F1/F2, dedicated brightness keycodes 144/145, F10–F12, fine steps, repeats, releases, modifier shortcuts, per-feature availability, brightness-only diagnostics")
+        testAudioRouting()
+        print("Keyboard tests passed: media and function keys, fine steps, repeats, releases, modifier shortcuts, diagnostics, audio output routing and switches during held keys")
+    }
+
+    private static func testAudioRouting() {
+        let keyboard = KeyboardController()
+        var output: AudioOutput?
+        var displayCount = 1
+        var volumeAvailable = true
+        var volume: [Double] = [], brightness: [Double] = []
+        var muteCount = 0
+        keyboard.canHandleMediaKey = { feature in
+            feature == .brightness || (volumeAvailable && output?.usesDisplayVolume(displayCount: displayCount) == true)
+        }
+        keyboard.onVolume = { volume.append($0) }
+        keyboard.onBrightness = { brightness.append($0) }
+        keyboard.onMute = { muteCount += 1 }
+
+        // No display writes for Bluetooth (including LE), the Mac's speakers,
+        // USB audio, virtual/aggregate devices, unknown devices or read failures.
+        let nativeTransports: [UInt32?] = [kAudioDeviceTransportTypeBluetooth,
+            kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeBuiltIn,
+            kAudioDeviceTransportTypeUSB, kAudioDeviceTransportTypeVirtual,
+            kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeUnknown, nil]
+        for transport in nativeTransports {
+            output = AudioOutput(id: 42, name: "Native output", transportType: transport)
+            for code in [0, 1, 7] {
+                assert(!keyboard.handleMediaKey(media(code)))
+                assert(!keyboard.handleMediaKey(media(code, repeated: true)))
+                assert(!keyboard.handleMediaKey(media(code, down: false)))
+            }
+            for code in [kVK_F10, kVK_F11, kVK_F12] {
+                assert(!keyboard.handleMediaKey(function(code)))
+                assert(!keyboard.handleMediaKey(function(code, down: false)))
+            }
+            assert(keyboard.handleMediaKey(media(2)))
+            assert(keyboard.handleMediaKey(media(2, down: false)))
+        }
+        output = nil
+        assert(!keyboard.handleMediaKey(media(0)))
+        assert(!keyboard.handleMediaKey(media(0, down: false)))
+        assert(volume.isEmpty && muteCount == 0 && brightness.count == nativeTransports.count)
+
+        for transport in [kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort] {
+            output = AudioOutput(id: 43, name: "Display", transportType: transport)
+            assert(keyboard.handleMediaKey(media(0)))
+            assert(keyboard.handleMediaKey(media(0, repeated: true, modifiers: .shift)))
+            assert(keyboard.handleMediaKey(media(0, down: false)))
+            assert(keyboard.handleMediaKey(media(1)))
+            assert(keyboard.handleMediaKey(media(1, down: false)))
+            assert(keyboard.handleMediaKey(media(7)))
+            assert(keyboard.handleMediaKey(media(7, repeated: true)))
+            assert(keyboard.handleMediaKey(media(7, down: false)))
+        }
+        assert(volume == [5, 1, -5, 5, 1, -5] && muteCount == 2)
+        for count in [0, 2] {
+            displayCount = count
+            assert(!keyboard.handleMediaKey(media(0)))
+            assert(!keyboard.handleMediaKey(media(0, down: false)))
+        }
+        displayCount = 1
+        volumeAvailable = false
+        assert(!keyboard.handleMediaKey(media(0)))
+        assert(!keyboard.handleMediaKey(media(0, down: false)))
+        volumeAvailable = true
+
+        let displayOutput = output
+        let nativeOutput = AudioOutput(id: 44, name: "Bluetooth", transportType: kAudioDeviceTransportTypeBluetooth)
+        volume = []
+        // Switching away while held stops DDC writes, and drains the release
+        // instead of sending macOS a release without a corresponding press.
+        assert(keyboard.handleMediaKey(media(0)))
+        output = nativeOutput
+        assert(keyboard.handleMediaKey(media(0, repeated: true)))
+        assert(keyboard.handleMediaKey(media(0, down: false)))
+        assert(volume == [5])
+        assert(!keyboard.handleMediaKey(media(0)))
+        output = displayOutput
+        assert(!keyboard.handleMediaKey(media(0, repeated: true)))
+        assert(!keyboard.handleMediaKey(media(0, down: false)))
+        assert(volume == [5])
+        assert(keyboard.handleMediaKey(media(0)))
+        assert(keyboard.handleMediaKey(media(0, down: false)))
+        assert(volume == [5, 5])
+
+        // The same ownership rules apply to ordinary function keys and mute.
+        assert(keyboard.handleMediaKey(function(kVK_F11)))
+        assert(keyboard.handleMediaKey(function(kVK_F10)))
+        output = nativeOutput
+        assert(keyboard.handleMediaKey(function(kVK_F11, repeated: true)))
+        assert(keyboard.handleMediaKey(function(kVK_F11, down: false)))
+        assert(keyboard.handleMediaKey(function(kVK_F10, repeated: true)))
+        assert(keyboard.handleMediaKey(function(kVK_F10, down: false)))
+        assert(volume == [5, 5, -5] && muteCount == 3)
+        assert(!keyboard.handleMediaKey(function(kVK_F12)))
+        output = displayOutput
+        assert(!keyboard.handleMediaKey(function(kVK_F12, repeated: true)))
+        assert(!keyboard.handleMediaKey(function(kVK_F12, down: false)))
+        assert(keyboard.handleMediaKey(function(kVK_F12)))
+        assert(keyboard.handleMediaKey(function(kVK_F12, down: false)))
+        assert(volume == [5, 5, -5, 5])
     }
 }

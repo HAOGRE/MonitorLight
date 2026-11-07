@@ -13,13 +13,16 @@ final class KeyboardController {
     private var handler: EventHandlerRef?
     private var eventTap: CFMachPort?
     private var tapSource: CFRunLoopSource?
+    // Keep press/repeat/release with the same owner if the output changes while
+    // a key is held. Stop display writes immediately when it is no longer used.
+    private var keyOwners: [Int: Bool] = [:]
     private(set) var accessibilityTrusted = false
     private(set) var mediaKeyStatus = "disabled"
     private var brightnessEventCount = 0
     private var lastBrightnessEvent: [String: Any] = [:]
     var mediaKeyMessage: String {
         switch mediaKeyStatus {
-        case "active": return L("键盘亮度键和音量键已启用。F10 静音，F11 减小音量，F12 增加音量。")
+        case "active": return L("键盘亮度键和音量键已启用。音量键跟随当前声音输出。")
         case "permission-required": return L("光控尚未获得辅助功能权限。如果系统设置中已打开，请将其关闭后再打开，然后点按“前往设置”重新连接。")
         case "tap-failed": return L("已获得辅助功能权限，但键盘亮度键和音量键监听未能启动。请重新连接；如仍失败，请退出并重新打开光控。")
         default: return L("已停用键盘亮度键和音量键。⌃⌥ 组合快捷键仍可使用。")
@@ -161,17 +164,20 @@ final class KeyboardController {
 
     private func processMediaKey(_ event: NSEvent) -> Bool {
         let code: Int
+        let keyIdentity: Int
         let pressed: Bool
         let repeated: Bool
         switch event.type {
         case .systemDefined:
             guard event.subtype.rawValue == 8 else { return false }
             code = (event.data1 >> 16) & 0xffff
+            keyIdentity = code
             let state = (event.data1 >> 8) & 0xff
             guard state == 0x0a || state == 0x0b else { return false }
             pressed = state == 0x0a
             repeated = event.data1 & 1 != 0
         case .keyDown, .keyUp:
+            keyIdentity = 0x10000 + Int(event.keyCode)
             // Preserve modified function-key shortcuts used by other apps.
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
             switch Int(event.keyCode) {
@@ -194,9 +200,12 @@ final class KeyboardController {
         case 0, 1, 7: feature = .volume
         default: return false
         }
-        // Leave unsupported controls to macOS (e.g. a display without speakers).
-        guard canHandleMediaKey?(feature) == true else { return false }
-        guard pressed else { return true }
+        if !pressed { return keyOwners.removeValue(forKey: keyIdentity) ?? false }
+        let available = canHandleMediaKey?(feature) == true
+        let consumed = repeated ? (keyOwners[keyIdentity] ?? available) : available
+        keyOwners[keyIdentity] = consumed
+        guard consumed else { return false }
+        guard available else { return true }
         let step: Double = event.modifierFlags.contains(.shift) ? 1 : 5
         switch code {
         case 2, 3:
@@ -213,6 +222,7 @@ final class KeyboardController {
         return true
     }
     func disableMediaKeys() {
+        keyOwners.removeAll()
         if let eventTap { CGEvent.tapEnable(tap: eventTap, enable: false); CFMachPortInvalidate(eventTap) }
         if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
         eventTap = nil; tapSource = nil

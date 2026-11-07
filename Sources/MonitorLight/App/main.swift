@@ -5,6 +5,7 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = MonitorModel()
     let keyboard = KeyboardController()
+    let audioOutput = AudioOutputMonitor()
     let hud = HUDController()
     var statusItem: NSStatusItem!
     var panel: PanelController!
@@ -46,7 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboard.onVolume = { [weak self] in self?.model.adjust(.volume, by: $0) }
         keyboard.onMute = { [weak self] in self?.model.toggleMute() }
         keyboard.onToggle = { [weak self] in self?.togglePopover() }
-        keyboard.canHandleMediaKey = { [weak self] feature in self?.model.controls[feature]?.value != nil }
+        keyboard.canHandleMediaKey = { [weak self] feature in
+            guard let self, self.model.controls[feature]?.value != nil else { return false }
+            return feature == .brightness || self.audioOutput.output?.usesDisplayVolume(displayCount: self.model.displays.count) == true
+        }
         keyboard.onKeyboardAction = { [weak self] in self?.model.recordKeyboardAction($0) }
         model.hotkeyMessage = keyboard.register()
         model.onChange = { [weak self] in
@@ -188,10 +192,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func retryMediaKeys() {
+        audioOutput.refresh()
         let requested = UserDefaults.standard.object(forKey: "useMediaKeys") as? Bool != false
         let enabled = requested && keyboard.enableMediaKeys(prompt: false)
+        var diagnostics = keyboard.diagnostics
+        diagnostics["audioOutput"] = audioOutput.diagnostics
+        diagnostics["volumeKeysTarget"] = keyboard.canHandleMediaKey?(.volume) == true ? "display" : "macOS"
         model.updateKeyboardStatus(requested: requested, enabled: enabled,
-                                   message: keyboard.mediaKeyMessage, diagnostics: keyboard.diagnostics)
+                                   message: keyboard.mediaKeyMessage, diagnostics: diagnostics)
     }
 }
 
@@ -199,9 +207,10 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 // Keep one installed identity for TCC and login items, even if a stale build
 // is opened from Spotlight. Development launches can explicitly opt out.
-let installedApp = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/MonitorLight.app")
-if Bundle.main.bundleURL.standardizedFileURL != installedApp.standardizedFileURL,
-   FileManager.default.fileExists(atPath: installedApp.path),
+let installedApp = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/MonitorLight.app"),
+                    URL(fileURLWithPath: "/Applications/MonitorLight.app")]
+    .first { FileManager.default.fileExists(atPath: $0.path) }
+if let installedApp, Bundle.main.bundleURL.standardizedFileURL != installedApp.standardizedFileURL,
    !CommandLine.arguments.contains("--development") {
     NSWorkspace.shared.openApplication(at: installedApp, configuration: NSWorkspace.OpenConfiguration()) { _, _ in exit(0) }
     app.run()

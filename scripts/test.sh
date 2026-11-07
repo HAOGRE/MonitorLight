@@ -12,8 +12,8 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 \
 build/model-tests
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 \
   Sources/MonitorLight/Core/DDCClient.swift Sources/MonitorLight/Core/Localization.swift \
-  Sources/MonitorLight/System/KeyboardController.swift Tests/KeyboardTests.swift \
-  -o build/keyboard-tests -framework AppKit -framework Carbon
+  Sources/MonitorLight/System/KeyboardController.swift Sources/MonitorLight/System/AudioOutputMonitor.swift Tests/KeyboardTests.swift \
+  -o build/keyboard-tests -framework AppKit -framework Carbon -framework CoreAudio
 build/keyboard-tests
 # Offscreen render of the panel (light + dark) for visual review.
 UI_SOURCES=()
@@ -25,10 +25,10 @@ cp Resources/Info.plist "$PREVIEW/Info.plist"
 cp -R Resources/en.lproj "$PREVIEW/Resources/"
 python3 scripts/i18n.py generate "$PREVIEW/Resources"
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 "${UI_SOURCES[@]}" Tests/RenderPreview.swift \
-  -o "$PREVIEW/MacOS/MonitorLight" -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement
+  -o "$PREVIEW/MacOS/MonitorLight" -framework AppKit -framework SwiftUI -framework Carbon -framework CoreAudio -framework ServiceManagement
 "$PREVIEW/MacOS/MonitorLight" -AppleLanguages '(zh-Hans)'
 "$PREVIEW/MacOS/MonitorLight" -AppleLanguages '(en)'
 # Real NSEvents against the real slider and quick menu, inside this process.
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 "${UI_SOURCES[@]}" Tests/InteractionTests.swift \
-  -o build/interaction-tests -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement
+  -o build/interaction-tests -framework AppKit -framework SwiftUI -framework Carbon -framework CoreAudio -framework ServiceManagement
 build/interaction-tests
