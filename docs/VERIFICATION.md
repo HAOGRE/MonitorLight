@@ -10,6 +10,7 @@
 - 曾尝试在创建 NSEvent 前过滤普通按键，实测每次约省 1 微秒，收益可忽略，未保留。
 - `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk make test` 全部通过，新增诱骗器隐藏、关机接手与恢复、检测期间变化、调光目标和明确选择的模型测试。日志：本机 `build/test-2.2.7.log`。
 - 实机：EW3270U 与诱骗器镜像且均在线，安装版 2.2.7（build 16）选中 EW3270U，音量键目标为 `display`；辅助功能权限、事件监听和 8 个快捷键有效。`scripts/smoke-test.py` 通过，亮度、音量已恢复原值。
+- DMG 通过镜像校验，包内版本和严格签名验证通过，签名指定要求与旧版一致，应用和 helper 可执行文件与安装版逐字节一致。`MonitorLight.dmg` SHA-256：`74da21489d204ed2dd4bd0f19c97b1ba6865931fac368a4c9995833e64db3973`。
 - 尚未实测：EW3270U 实际关机再开机后的切换、镜像是否由 macOS 自动恢复，以及实体音量键。
 
 ## 2.2.6 音量键跟随当前声音输出（2026-11-07）
