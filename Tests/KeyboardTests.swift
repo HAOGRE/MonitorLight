@@ -120,12 +120,12 @@ private func function(_ code: Int, down: Bool = true, repeated: Bool = false,
     private static func testAudioRouting() {
         let keyboard = KeyboardController()
         var output: AudioOutput?
-        var displayCount = 1
+        var online = ["Display"]
         var volumeAvailable = true
         var volume: [Double] = [], brightness: [Double] = []
         var muteCount = 0
         keyboard.canHandleMediaKey = { feature in
-            feature == .brightness || (volumeAvailable && output?.usesDisplayVolume(displayCount: displayCount) == true)
+            feature == .brightness || (volumeAvailable && output?.usesDisplayVolume(of: "Display", online: online) == true)
         }
         keyboard.onVolume = { volume.append($0) }
         keyboard.onBrightness = { brightness.append($0) }
@@ -168,12 +168,20 @@ private func function(_ code: Int, down: Bool = true, repeated: Bool = false,
             assert(keyboard.handleMediaKey(media(7, down: false)))
         }
         assert(volume == [5, 1, -5, 5, 1, -5] && muteCount == 2)
-        for count in [0, 2] {
-            displayCount = count
+        // A mirrored or extended second display doesn't break routing as long as
+        // the output's name identifies the controlled display.
+        online = ["Display", "Dummy"]
+        assert(output?.usesDisplayVolume(of: "Display", online: online) == true)
+        assert(output?.usesDisplayVolume(of: "Dummy", online: online) == false)
+        assert(output?.usesDisplayVolume(of: nil, online: online) == false)
+        for names in [[], ["Other", "Dummy"], ["Display", "Display"]] {
+            online = names
+            if names.first == "Other" { output = AudioOutput(id: 43, name: "Dummy", transportType: kAudioDeviceTransportTypeHDMI) }
+            else { output = AudioOutput(id: 43, name: "Display", transportType: kAudioDeviceTransportTypeDisplayPort) }
             assert(!keyboard.handleMediaKey(media(0)))
             assert(!keyboard.handleMediaKey(media(0, down: false)))
         }
-        displayCount = 1
+        online = ["Display"]
         volumeAvailable = false
         assert(!keyboard.handleMediaKey(media(0)))
         assert(!keyboard.handleMediaKey(media(0, down: false)))

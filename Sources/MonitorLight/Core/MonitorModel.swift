@@ -8,7 +8,15 @@ enum BrightnessMode: String, CaseIterable, Identifiable {
 }
 
 final class MonitorModel: ObservableObject {
+    /// Displays offered for control: one per picture, so a mirrored standby
+    /// display (such as an HDMI dummy plug) doesn't appear as a second target.
     @Published var displays: [DisplayInfo] = []
+    /// Every external display macOS reports, including mirrored ones.
+    private(set) var onlineDisplays: [DisplayInfo] = []
+    /// The user's explicit choice. Kept while that display is away, so a
+    /// temporary fallback never becomes permanent.
+    private var preferredUUID = UserDefaults.standard.string(forKey: "selectedDisplay") ?? ""
+    private var rediscoverWhenLoaded = false
     @Published var selectedUUID: String = UserDefaults.standard.string(forKey: "selectedDisplay") ?? ""
     @Published var controls: [Feature: ControlState] = [:]
     @Published var isLoading = false
@@ -62,8 +70,35 @@ final class MonitorModel: ObservableObject {
     /// brightness (B.I.+, HDR, some picture modes). Worth re-checking periodically.
     var isAutoSoftwareFallback: Bool { brightnessMode == .auto && softwareBrightness }
     var hasPendingWrites: Bool { !inFlight.isEmpty || !requests.isEmpty || displaySettings.isWriting }
+    static func controllableDisplays(_ online: [DisplayInfo], preferred: String) -> [DisplayInfo] {
+        var seen = Set<UInt32>()
+        return online.compactMap { display in
+            guard seen.insert(display.screenID).inserted else { return nil }
+            let group = online.filter { $0.screenID == display.screenID }
+            // Either side of a mirror set may be the source after a power cycle.
+            return group.first { $0.uuid == preferred } ?? group.first(where: \.isEW3270U)
+                ?? group.first { $0.id == $0.screenID } ?? display
+        }
+    }
+    static func target(in displays: [DisplayInfo], preferred: String, current: String) -> DisplayInfo? {
+        displays.first { $0.uuid == preferred } ?? displays.first(where: \.isEW3270U)
+            ?? displays.first { $0.uuid == current } ?? displays.first(where: \.ddc) ?? displays.first
+    }
+    /// A display powering on or off causes several changes in a row. One that
+    /// arrives mid-discovery must be followed up, or the result stays stale.
+    func displaysDidChange() {
+        if isLoading { rediscoverWhenLoaded = true } else { discover() }
+    }
+    /// Returns true when a newer display change made this result obsolete.
+    private func finishLoading() -> Bool {
+        isLoading = false
+        guard rediscoverWhenLoaded else { return false }
+        discover()
+        return true
+    }
     func discover() {
         guard !isLoading else { return }
+        rediscoverWhenLoaded = false
         resetSession()
         let token = generation
         dimming.reconcile()
@@ -71,10 +106,10 @@ final class MonitorModel: ObservableObject {
         client.perform(["list"]) { [weak self] result in
             guard let self, self.generation == token else { return }
             do {
-                self.displays = try JSONDecoder().decode([DisplayInfo].self, from: result.get())
-                if !self.displays.contains(where: { $0.uuid == self.selectedUUID }) {
-                    self.selectedUUID = self.displays.first(where: { $0.ddc })?.uuid ?? self.displays.first?.uuid ?? ""
-                }
+                self.onlineDisplays = try JSONDecoder().decode([DisplayInfo].self, from: result.get())
+                self.displays = Self.controllableDisplays(self.onlineDisplays, preferred: self.preferredUUID)
+                self.selectedUUID = Self.target(in: self.displays, preferred: self.preferredUUID, current: self.selectedUUID)?.uuid ?? ""
+                if self.rediscoverWhenLoaded { _ = self.finishLoading(); return }
                 guard self.selectedDisplay != nil else {
                     self.displaySettings.configure(display: nil)
                     self.isLoading = false
@@ -82,12 +117,15 @@ final class MonitorModel: ObservableObject {
                     self.notify(); return
                 }
                 self.loadControls(token: token)
-            } catch { self.isLoading = false; self.message = error.localizedDescription; self.notify() }
+            } catch {
+                if self.finishLoading() { return }
+                self.message = error.localizedDescription; self.notify()
+            }
         }
     }
     func select(_ uuid: String) {
         guard uuid != selectedUUID else { return }
-        selectedUUID = uuid
+        selectedUUID = uuid; preferredUUID = uuid
         UserDefaults.standard.set(uuid, forKey: "selectedDisplay")
         resetSession()
         loadControls(token: generation)
@@ -108,7 +146,7 @@ final class MonitorModel: ObservableObject {
         let uuid = selectedUUID
         client.perform(["probe", uuid]) { [weak self] result in
             guard let self, self.generation == token else { return }
-            self.isLoading = false
+            if self.finishLoading() { return }
             do {
                 let json = try JSONSerialization.jsonObject(with: result.get()) as? [String: [String: Any]] ?? [:]
                 for feature in Feature.allCases {
@@ -139,7 +177,9 @@ final class MonitorModel: ObservableObject {
         // Unsupported controls also remain unavailable: back off instead of
         // continuously probing displays that have no speakers.
         nextControlRecovery = now.addingTimeInterval(controlRecoveryInterval)
-        controlRecoveryInterval = min(60, controlRecoveryInterval * 2)
+        // Dummy plugs and some displays never answer DDC, and each attempt
+        // takes seconds, so check those far less often.
+        controlRecoveryInterval = min(selectedDisplay?.isEW3270U == true ? 60 : 300, controlRecoveryInterval * 2)
         refresh()
     }
     // Refresh read-only state when opening the popover, without overwriting a
@@ -180,7 +220,7 @@ final class MonitorModel: ObservableObject {
         revisions[feature, default: 0] += 1
         if feature == .brightness { pendingBrightnessRecheck = false }
         if feature == .brightness && softwareBrightness {
-            guard let display = selectedDisplay, dimming.set(displayID: display.id, percent: clamped) else {
+            guard let display = selectedDisplay, dimming.set(displayID: display.screenID, percent: clamped) else {
                 controls[.brightness]?.isWriting = false
                 controls[.brightness]?.requested = nil
                 message = L("显示器已断开，请重新检测。"); notify(); return
@@ -371,12 +411,12 @@ final class MonitorModel: ObservableObject {
         guard let display = selectedDisplay else { return }
         if softwareBrightness {
             let saved = UserDefaults.standard.object(forKey: "softwareBrightness.\(selectedUUID)") as? Double ?? 100
-            if dimming.set(displayID: display.id, percent: saved) {
+            if dimming.set(displayID: display.screenID, percent: saved) {
                 controls[.brightness] = ControlState(value: DDCValue(current: Int(saved.rounded()), maximum: 100))
                 message = brightnessMode == .auto ? L("显示器未响应硬件亮度，已改用软件调光。") : nil
             } else { message = L("无法找到当前显示器，请重新检测。") }
         } else {
-            dimming.remove(displayID: display.id)
+            dimming.remove(displayID: display.screenID)
             message = ready ? nil : controls[.brightness]?.error
         }
     }
@@ -404,6 +444,7 @@ final class MonitorModel: ObservableObject {
         }
         let snapshot: [String: Any] = ["pid": ProcessInfo.processInfo.processIdentifier,
             "updated": ISO8601DateFormatter().string(from: Date()), "display": selectedDisplay?.name ?? "",
+            "onlineDisplays": onlineDisplays.map { ["name": $0.name, "id": $0.id, "mirrors": $0.mirrors ?? 0] as [String: Any] },
             "brightnessMode": softwareBrightness ? "software" : "hardware", "brightnessPreference": brightnessMode.rawValue, "controls": values,
             "hotkeys": hotkeyMessage ?? "registered", "mediaKeys": mediaKeysEnabled,
             "keyboard": keyboardDiagnostics, "mediaKeysRequested": mediaKeysRequested,

@@ -118,7 +118,9 @@ static int run(int argc, char **argv) {
             if (CGDisplayIsBuiltin(displays[i].id)) continue;
             DDCTransport t = getDisplayDDCTransport(displays + i);
             [result addObject:@{@"id":@(displays[i].id), @"uuid":displays[i].uuid ?: @"",
-                                @"name":displays[i].productName ?: @"外接显示器", @"ddc":@((BOOL)(t.service != NULL))}];
+                                @"name":displays[i].productName ?: @"外接显示器", @"ddc":@((BOOL)(t.service != NULL)),
+                                // 0 unless this display is showing another display's picture.
+                                @"mirrors":@(CGDisplayMirrorsDisplay(displays[i].id))}];
             if (t.service) CFRelease(t.service);
         }
         output(result);

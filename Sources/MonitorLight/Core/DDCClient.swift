@@ -6,6 +6,11 @@ struct DisplayInfo: Codable, Identifiable, Equatable {
     let uuid: String
     let name: String
     let ddc: Bool
+    /// ID of the display whose picture this one repeats; nil or 0 when it has its own.
+    var mirrors: UInt32? = nil
+    /// Mirrored displays share one NSScreen, which carries the source's ID.
+    var screenID: UInt32 { mirrors.flatMap { $0 == 0 ? nil : $0 } ?? id }
+    var isEW3270U: Bool { name == "BenQ EW3270U" }
     /// The helper names unnamed displays with a localization key ("外接显示器").
     var displayName: String { L(name) }
 }

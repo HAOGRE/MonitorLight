@@ -6,11 +6,13 @@ struct AudioOutput: Equatable {
     let name: String
     let transportType: UInt32?
 
-    /// The personal setup has one display. With multiple displays we cannot
-    /// safely associate a Core Audio device with the selected DDC display.
-    func usesDisplayVolume(displayCount: Int) -> Bool {
-        displayCount == 1 &&
-            (transportType == kAudioDeviceTransportTypeHDMI || transportType == kAudioDeviceTransportTypeDisplayPort)
+    /// Whether this output plays through the controlled display. With several
+    /// displays online, including mirrored ones, only an unambiguous name match
+    /// counts; Core Audio and the display both report the EDID product name.
+    func usesDisplayVolume(of selected: String?, online: [String]) -> Bool {
+        guard transportType == kAudioDeviceTransportTypeHDMI || transportType == kAudioDeviceTransportTypeDisplayPort,
+              let selected, !online.isEmpty else { return false }
+        return online.count == 1 || (name == selected && online.filter { $0 == selected }.count == 1)
     }
 }
 

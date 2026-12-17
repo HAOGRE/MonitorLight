@@ -46,9 +46,11 @@ A small macOS menu bar app built for the **BenQ EW3270U** (31.5″ 4K, model ID 
 
 Enable **Brightness & Volume Keys** in Settings and grant Accessibility permission to use these keys. F1/F2 and F10–F12 also work in standard function-key mode.
 
-Volume keys follow the macOS default audio output automatically. With one display playing through HDMI/DisplayPort (including USB-C video connections), MonitorLight adjusts its speaker volume. Bluetooth, built-in speakers and other outputs stay with macOS, as do unknown outputs or setups with multiple displays. When macOS handles the keys, native keyboard settings apply: use Fn to send media keys in standard function-key mode. Brightness keys always control the display; panel sliders, ⌃⌥ volume shortcuts and URL commands also keep controlling the display.
+Volume keys follow the macOS default audio output automatically. When sound plays through the controlled display over HDMI/DisplayPort (including USB-C video connections), MonitorLight adjusts its speaker volume. With several displays connected, it matches the output to the display by name. Bluetooth, built-in speakers and other outputs stay with macOS, as do unknown or ambiguous outputs. When macOS handles the keys, native keyboard settings apply: use Fn to send media keys in standard function-key mode. Brightness keys always control the display; panel sliders, ⌃⌥ volume shortcuts and URL commands also keep controlling the display.
 
 If volume is temporarily unavailable after powering the display off and on, MonitorLight retries in the background so volume keys recover without opening the menu-bar panel.
+
+If an HDMI dummy plug mirrors the display for remote access, MonitorLight shows only the real display. When you power the EW3270U off and on again, it returns to it automatically.
 
 Inside the panel: ↑/↓ brightness, ←/→ volume, 1–3 presets, M mute, P picture page, ⌘, settings, Esc back or close.
 

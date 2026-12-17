@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboard.onToggle = { [weak self] in self?.togglePopover() }
         keyboard.canHandleMediaKey = { [weak self] feature in
             guard let self, self.model.controls[feature]?.value != nil else { return false }
-            return feature == .brightness || self.audioOutput.output?.usesDisplayVolume(displayCount: self.model.displays.count) == true
+            return feature == .brightness || self.audioOutput.output?.usesDisplayVolume(of: self.model.selectedDisplay?.name, online: self.model.onlineDisplays.map(\.name)) == true
         }
         keyboard.onKeyboardAction = { [weak self] in self?.model.recordKeyboardAction($0) }
         model.hotkeyMessage = keyboard.register()
@@ -59,12 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         model.onHUD = { [weak self] title, percent, symbol in
             guard let self, !self.panel.isShown else { return }
-            self.hud.show(title: title, percent: percent, symbol: symbol, displayID: self.model.selectedDisplay?.id)
+            self.hud.show(title: title, percent: percent, symbol: symbol, displayID: self.model.selectedDisplay?.screenID)
         }
         installScrollMonitor()
         retryMediaKeys()
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.retryMediaKeys() }
-        permissionTimer?.tolerance = 1
+        scheduleKeyboardCheck()
         NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displaysChanged), name: NSWorkspace.didWakeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displaysChanged), name: NSWorkspace.screensDidWakeNotification, object: nil)
@@ -168,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func displaysChanged() {
         screenChange?.cancel()
         discoveryInterval = 5; nextDiscovery = .distantPast
-        let work = DispatchWorkItem { [weak self] in self?.model.discover() }
+        let work = DispatchWorkItem { [weak self] in self?.model.displaysDidChange() }
         screenChange = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
@@ -190,6 +189,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+    /// Poll quickly only while waiting for permission; once the keys work this
+    /// is just a safety net, since audio changes arrive through a listener.
+    private func scheduleKeyboardCheck() {
+        let waiting = model.mediaKeysRequested && !model.mediaKeysEnabled
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: waiting ? 3 : 10, repeats: false) { [weak self] _ in
+            self?.retryMediaKeys()
+            self?.scheduleKeyboardCheck()
+        }
+        permissionTimer?.tolerance = waiting ? 1 : 3
     }
     func retryMediaKeys() {
         audioOutput.refresh()

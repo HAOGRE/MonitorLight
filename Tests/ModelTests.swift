@@ -354,9 +354,78 @@ func probe(_ brightness: Int = 70) -> [String: Any] {
             assert(wakeClient.calls.isEmpty)
         }
         print("Power-on volume recovery tests passed: hardware/software brightness, closed panel, retry backoff, transport failure, no overlapping probes, stale disconnect replies")
+        testStandbyDisplay()
         print("Slider math tests passed: relative drag, click jump, fill cap, detents, wheel and trackpad scrolling")
         print("Model tests passed: coalescing, read/write races, failure rollback, display switching, mute restore, bounds, disconnect")
         print("Display setting tests passed: raw mode values, rollback, stale display replies, ambiguous and unrecognized mode labels")
         print("Physical mode sync tests passed: deferred brightness recheck, software input precedence, explicit software preference")
+    }
+
+    /// An HDMI dummy plug mirrors the BenQ and takes over while it is powered off.
+    static func testStandbyDisplay() {
+        UserDefaults.standard.removeObject(forKey: "selectedDisplay")
+        let keys = ["test-benq", "test-dummy"].flatMap { ["brightnessMode.\($0)", "softwareBrightness.\($0)", "lowBlueScene.\($0)"] }
+        keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        defer { keys.forEach { UserDefaults.standard.removeObject(forKey: $0) } }
+        func benq(mirrors: Int = 0) -> [String: Any] { ["id": 5, "uuid": "test-benq", "name": "BenQ EW3270U", "ddc": true, "mirrors": mirrors] }
+        func dummy(mirrors: Int = 0) -> [String: Any] { ["id": 3, "uuid": "test-dummy", "name": "AOC28E850.HDR", "ddc": true, "mirrors": mirrors] }
+        let silent: [String: Any] = ["brightness": ["error": "no reply"], "volume": ["error": "no reply"]]
+        let picture: [String: Any] = ["picture-mode": ["current": 0, "maximum": 1043]]
+        let client = FakeDDC(), shade = FakeDimming()
+        let model = MonitorModel(client: client, writesDiagnostics: false, dimming: shade)
+
+        model.discover()
+        client.reply([dummy(mirrors: 5), benq()])
+        assert(client.calls[0].0 == ["probe", "test-benq"])
+        client.reply(probe()); client.reply(picture)
+        assert(model.displays.map(\.uuid) == ["test-benq"] && model.onlineDisplays.count == 2)
+
+        // BenQ off: fall back to the plug without remembering it as a choice.
+        model.displaysDidChange()
+        client.reply([dummy()]); client.reply(silent)
+        assert(model.selectedUUID == "test-dummy" && shade.levels[3] == 100)
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        var elapsed = 0.0, probes = 0
+        while elapsed < 3600 {
+            model.recoverUnavailableControls(now: start.addingTimeInterval(elapsed))
+            if !client.calls.isEmpty { probes += 1; client.reply(silent) }
+            elapsed += 5
+        }
+        assert(probes < 20) // a plug that never answers is left alone
+
+        // BenQ back as an extended display: return to it.
+        model.displaysDidChange()
+        client.reply([dummy(), benq()])
+        assert(model.selectedUUID == "test-benq" && model.displays.count == 2)
+        // The mirror is restored while that probe runs, with the plug as source.
+        // The change must not be lost, and dimming must target the shared screen.
+        model.displaysDidChange()
+        model.displaysDidChange()
+        client.reply(probe())
+        assert(client.calls.count == 1 && client.calls[0].0 == ["list"] && model.isLoading)
+        client.reply([dummy(), benq(mirrors: 3)])
+        client.reply(["brightness": ["error": "locked"], "volume": ["current": 40, "maximum": 100]])
+        client.reply(picture)
+        assert(model.displays.map(\.uuid) == ["test-benq"] && model.softwareBrightness && shade.levels[3] == 100 && shade.levels[5] == nil)
+        model.set(.brightness, percent: 60)
+        assert(shade.levels[3] == 60 && client.calls.isEmpty && !model.isLoading)
+
+        // A change during the list request is followed up too.
+        model.displaysDidChange(); model.displaysDidChange()
+        client.reply([])
+        assert(client.calls.count == 1 && client.calls[0].0 == ["list"])
+        client.reply([dummy(), benq()]); client.reply(probe()); client.reply(picture)
+
+        // An explicit choice survives that display going away and coming back.
+        model.select("test-dummy"); client.reply(silent)
+        model.displaysDidChange(); client.reply([benq()]); client.reply(probe()); client.reply(picture)
+        assert(model.selectedUUID == "test-benq")
+        model.displaysDidChange(); client.reply([benq(), dummy()]); client.reply(silent)
+        assert(model.selectedUUID == "test-dummy" && client.calls.isEmpty)
+
+        // Helpers without mirror information still decode as separate displays.
+        let legacy = try! JSONDecoder().decode(DisplayInfo.self, from: Data(#"{"id":7,"uuid":"u","name":"n","ddc":true}"#.utf8))
+        assert(legacy.screenID == 7)
+        print("Standby display tests passed: mirrored plug hidden, power-off fallback and return, changes during discovery, dimming target, explicit choice")
     }
 }

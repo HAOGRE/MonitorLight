@@ -86,7 +86,7 @@ final class DisplaySettingsModel: ObservableObject {
             uuid = next; values = [:]; isLoading = false; isWriting = false; error = nil
             observedPictureMode = nil
         }
-        supported = display?.name == "BenQ EW3270U"
+        supported = display?.isEW3270U == true
         loadModes()
         refresh()
     }
